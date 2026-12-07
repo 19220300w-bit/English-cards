@@ -73,7 +73,262 @@ function openEditor(id=null){editingId=id;const c=cards.find(x=>x.id===id);editi
 function renderEditorTags(){$('editorCategoryTags').textContent=editingCategories.map(id=>categories.find(x=>x.id===id)?.name).filter(Boolean).join(' · ')||'Без категорий'}
 $('addBtn').onclick=()=>openEditor();$('editCurrentBtn').onclick=()=>{if(currentCard())openEditor(currentCard().id)};
 $('editorCategoryBtn').onclick=()=>openCategories('edit');
-$('editorForm').addEventListener('submit',e=>{e.preventDefault();const front=$('frontInput').value.trim(),back=$('backInput').value.trim();if(!front||!back){notify('Заполни обе стороны');return}const old=structuredClone(cards);if(editingId){const i=cards.findIndex(c=>c.id===editingId);if(i<0)return;cards[i]={...cards[i],front,back,categoryIds:[...editingCategories]}}else{const c={id:uid(),front,back,categoryIds:[...editingCategories]};cards.push(c);if(selectedCategory&&!editingCategories.includes(selectedCategory)){c.categoryIds.push(selectedCategory)}makeOrder();index=viewIds.indexOf(c.id)}if(!persist()){cards=old;return}$('editorDialog').close();review=null;render();notify('Карточка сохранена')});
+
+// English Cards v3.2.0
+// Проверка дубликатов карточек
+
+function normalizeCardWord(value) {
+  return String(value)
+    .normalize('NFKC')
+    .toLocaleLowerCase('en-US')
+    .replace(/[‘’ʼ]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(?:a|an|the|to)\s+/, '')
+    .trim();
+}
+
+// Поиск совпадений во всей коллекции
+
+function findDuplicateCards(front, excludeId = null) {
+  const key = normalizeCardWord(front);
+
+  if (!key) return [];
+
+  return cards.filter(card =>
+    card.id !== excludeId &&
+    normalizeCardWord(card.front) === key
+  );
+}
+
+// Сохранение новой или изменённой карточки
+
+function saveCard(front, back) {
+  const old = structuredClone(cards);
+  let newCardId = null;
+
+  if (editingId) {
+    const i = cards.findIndex(c => c.id === editingId);
+
+    if (i < 0) return;
+
+    cards[i] = {
+      ...cards[i],
+      front,
+      back,
+      categoryIds: [...editingCategories]
+    };
+  } else {
+    const categoryIds = unique([
+      ...editingCategories,
+      ...(selectedCategory ? [selectedCategory] : [])
+    ]);
+
+    const card = {
+      id: uid(),
+      front,
+      back,
+      categoryIds
+    };
+
+    cards.push(card);
+    newCardId = card.id;
+  }
+
+  if (!persist()) {
+    cards = old;
+    return;
+  }
+
+  $('editorDialog').close();
+  review = null;
+
+  makeOrder();
+
+  if (newCardId) {
+    index = viewIds.indexOf(newCardId);
+  }
+
+  render();
+  notify('Карточка сохранена');
+}
+
+// Окно предупреждения о дубликатах
+
+function showDuplicateWarning(matches, front, back) {
+  const dialog = document.createElement('dialog');
+
+  dialog.className = 'sheet';
+  dialog.id = 'duplicateDialog';
+  dialog.setAttribute('aria-labelledby', 'duplicateTitle');
+
+  dialog.innerHTML = `
+    <div class="sheet-head">
+      <h2 id="duplicateTitle">Такая карточка уже есть</h2>
+      <button
+        class="close-btn"
+        id="closeDuplicate"
+        type="button"
+        aria-label="Закрыть"
+      >×</button>
+    </div>
+
+    <p class="note" id="duplicateMessage"></p>
+
+    <div class="cards-list" id="duplicateList"></div>
+
+    <p class="note">
+      Если у слова другое значение, можно создать
+      отдельную карточку.
+    </p>
+
+    <button
+      class="primary-btn"
+      id="confirmDuplicate"
+      type="button"
+    >Всё равно добавить</button>
+
+    <button
+      class="secondary-btn"
+      id="cancelDuplicate"
+      type="button"
+      autofocus
+    >Вернуться назад</button>
+  `;
+
+  document.body.append(dialog);
+
+  dialog.querySelector('#duplicateMessage').textContent =
+    matches.length === 1
+      ? 'В твоём словаре уже есть карточка с таким словом:'
+      : `Найдено совпадений: ${matches.length}`;
+
+  const list = dialog.querySelector('#duplicateList');
+
+  for (const card of matches) {
+    const item = document.createElement('div');
+
+    item.className = 'list-item';
+    item.style.flexDirection = 'column';
+    item.style.alignItems = 'stretch';
+
+    const content = document.createElement('div');
+    const word = document.createElement('strong');
+    const translation = document.createElement('span');
+
+    word.textContent = card.front;
+    translation.textContent = card.back;
+
+    for (const element of [word, translation]) {
+      element.style.whiteSpace = 'pre-wrap';
+      element.style.overflowWrap = 'anywhere';
+      element.style.overflow = 'visible';
+      element.style.textOverflow = 'clip';
+    }
+
+    content.append(word, translation);
+
+    const names = cardCategories(card)
+      .map(id => categories.find(c => c.id === id)?.name)
+      .filter(Boolean);
+
+    const tags = document.createElement('span');
+    tags.className = 'list-category';
+    tags.textContent = names.join(' · ') || 'Без категорий';
+    tags.style.whiteSpace = 'normal';
+
+    content.append(tags);
+
+    const editButton = document.createElement('button');
+
+    editButton.type = 'button';
+    editButton.textContent = 'Редактировать существующую';
+
+    editButton.onclick = () => {
+      dialog.close();
+      $('editorDialog').close();
+      openEditor(card.id);
+    };
+
+    const categoryButton = document.createElement('button');
+
+    categoryButton.type = 'button';
+    categoryButton.textContent = 'Добавить в категории';
+
+    categoryButton.onclick = () => {
+      dialog.close();
+      $('editorDialog').close();
+      openCategories('assign', card.id);
+    };
+
+    item.append(content, editButton, categoryButton);
+    list.append(item);
+  }
+
+  const confirmButton =
+    dialog.querySelector('#confirmDuplicate');
+
+  confirmButton.textContent = editingId
+    ? 'Всё равно сохранить'
+    : 'Всё равно добавить';
+
+  confirmButton.onclick = () => {
+    dialog.close();
+    saveCard(front, back);
+  };
+
+  dialog.querySelector('#cancelDuplicate').onclick =
+    () => dialog.close();
+
+  dialog.querySelector('#closeDuplicate').onclick =
+    () => dialog.close();
+
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) {
+      dialog.close();
+    }
+  });
+
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+  }, { once: true });
+
+  dialog.showModal();
+}
+
+// Проверка перед сохранением карточки
+
+$('editorForm').addEventListener('submit', e => {
+  e.preventDefault();
+
+  const front = $('frontInput').value.trim();
+  const back = $('backInput').value.trim();
+
+  if (!front || !back) {
+    notify('Заполни обе стороны');
+    return;
+  }
+
+  const existingCard = cards.find(
+    card => card.id === editingId
+  );
+
+  const wordChanged =
+    !existingCard ||
+    normalizeCardWord(existingCard.front) !==
+    normalizeCardWord(front);
+
+  if (wordChanged) {
+    const matches = findDuplicateCards(front, editingId);
+
+    if (matches.length > 0) {
+      showDuplicateWarning(matches, front, back);
+      return;
+    }
+  }
+
+  saveCard(front, back);
+});
 $('deleteCardBtn').onclick=()=>{if(!confirm('Удалить эту карточку?'))return;const old=cards;cards=cards.filter(c=>c.id!==editingId);if(!persist()){cards=old;return}$('editorDialog').close();review=null;render();notify('Карточка удалена')};
 $('closeEditor').onclick=()=>$('editorDialog').close();
 function openCategories(mode='browse',target=null){categoryMode=mode;categoryTarget=target;$('categoriesTitle').textContent=mode==='browse'?'Выбрать категорию':mode==='edit'?'Категории карточки':'Добавить в категории';$('categoriesHint').textContent=mode==='browse'?'Выбери категорию для просмотра и повторения.':'Можно выбрать сразу несколько категорий.';$('categoryNameInput').value='';renderCategories();$('categoriesDialog').showModal()}
