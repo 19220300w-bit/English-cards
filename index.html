@@ -32,10 +32,9 @@
    <div class="workspace">
    <div class="topline"><span id="countText">0 карточек</span><button class="text-btn" id="listBtn">Все карточки <span aria-hidden="true">↗</span></button></div><div class="collection-row"><button class="collection-select" id="collectionBtn" type="button">▤ Все категории <span aria-hidden="true">⌄</span></button></div>
    <section id="studyView" aria-label="Изучение карточек"><div class="study-tools"><button id="shuffleBtn" class="tool-btn" type="button" aria-pressed="false">⇄ Перемешать</button><button id="reverseBtn" class="tool-btn" type="button" aria-pressed="false">⇅ Поменять стороны</button></div>
-     <div class="flashcard" id="flashcard" role="button" tabindex="0" aria-label="Перевернуть карточку"><div class="card-inner"><div class="card-face front"><div class="card-meta">ЛИЦЕВАЯ СТОРОНА</div><div class="card-content" id="frontText"></div><div class="tap-hint">↻ Нажми, чтобы перевернуть</div></div><div class="card-face back"><div class="card-meta">ОБРАТНАЯ СТОРОНА</div><div class="card-content" id="backText"></div><div class="tap-hint">↻ Нажми, чтобы перевернуть</div></div></div></div>
+     <div class="flashcard-wrap"><div class="flashcard" id="flashcard" role="button" tabindex="0" aria-label="Перевернуть карточку"><div class="card-inner"><div class="card-face front"><div class="card-meta">ЛИЦЕВАЯ СТОРОНА</div><div class="card-content" id="frontText"></div><div class="tap-hint">↻ Нажми, чтобы перевернуть</div></div><div class="card-face back"><div class="card-meta">ОБРАТНАЯ СТОРОНА</div><div class="card-content" id="backText"></div><div class="tap-hint">↻ Нажми, чтобы перевернуть</div></div></div></div>
      <div class="review-toolbar"><button id="reviewBtn" class="review-start" type="button">✓ Начать повторение</button><button id="categoryCurrentBtn" class="review-start" type="button">＋ В категории</button></div><div id="reviewActions" class="review-actions hidden"><button id="dontKnowBtn" class="answer-btn no" type="button">✕ Не знаю</button><button id="knowBtn" class="answer-btn yes" type="button">✓ Знаю</button></div><div id="reviewResult" class="review-result hidden" aria-live="polite"></div><div class="progress" id="progress"></div>
      <nav class="pager" aria-label="Переключение карточек"><button id="prevBtn" class="pager-btn" aria-label="Предыдущая карточка">←</button><span id="positionText">0 / 0</span><button id="nextBtn" class="pager-btn" aria-label="Следующая карточка">→</button></nav>
-     <button class="subtle-btn" id="editCurrentBtn">✎ Редактировать карточку</button>
    </section>
    <section id="emptyView" class="empty hidden"><div class="empty-icon">✦</div><h2>Начнём с первого слова?</h2><p>Создай карточку: английское слово на одной стороне, перевод — на другой.</p></section>
    <button id="addBtn" class="primary-btn"><span class="plus">＋</span> Новая карточка</button>
@@ -51,3 +50,12 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="./app.js" defer></script>
 </body></html>
+  <button id="editCurrentBtn" class="card-edit-btn" type="button"
+          aria-label="Редактировать карточку" title="Редактировать карточку">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+         stroke-linejoin="round" aria-hidden="true">
+      <path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15z"/>
+    </svg>
+  </button>
+</div>
