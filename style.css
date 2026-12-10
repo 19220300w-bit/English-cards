@@ -166,29 +166,48 @@ html.keyboard-navigation dialog:focus-visible {
   width: 100%;
 }
 
+/* Карандаш на каждой из двух вращающихся сторон */
+.card-face::after {
+  content: "";
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 19px;
+  height: 19px;
+  pointer-events: none;
+  background: center / contain no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23947b65' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15z'/%3E%3C/svg%3E");
+}
+
+/* Общая область нажатия в правом верхнем углу */
 .card-edit-btn {
   position: absolute;
   top: 6px;
   right: 6px;
   z-index: 2;
-  display: grid;
-  place-items: center;
   width: 44px;
   height: 44px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: #fff;
-  color: #58483e;
+  background: transparent;
   cursor: pointer;
+}
+
+/* Теперь значки рисуются на сторонах самой карточки */
+.card-edit-btn svg {
+  display: none;
 }
 
 .card-edit-btn:disabled {
   visibility: hidden;
 }
 
-@media (hover: hover) {
-  .card-edit-btn:hover {
-    background: #f4ece5;
-  }
+.flashcard-wrap:has(.card-edit-btn:disabled) .card-face::after {
+  display: none;
+}
+
+.card-edit-btn:focus-visible {
+  outline: 2px solid #947b65;
+  outline-offset: -4px;
 }
