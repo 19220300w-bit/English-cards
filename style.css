@@ -160,3 +160,35 @@ html.keyboard-navigation dialog:focus-visible {
   .app { max-width: 1400px; }
   .desktop-layout { grid-template-columns: 280px minmax(0,1fr); }
 }
+.flashcard-wrap {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+}
+
+.card-edit-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #58483e;
+  cursor: pointer;
+}
+
+.card-edit-btn:disabled {
+  visibility: hidden;
+}
+
+@media (hover: hover) {
+  .card-edit-btn:hover {
+    background: #f4ece5;
+  }
+}
