@@ -8,8 +8,35 @@ const validCard=c=>c&&typeof c.id==='string'&&typeof c.front==='string'&&typeof 
 const validCategory=c=>c&&typeof c.id==='string'&&typeof c.name==='string'&&!!c.name.trim()&&c.name.length<=70;
 const cardCategories=c=>Array.isArray(c.categoryIds)?unique(c.categoryIds.filter(id=>categories.some(x=>x.id===id))):[];
 function notify(msg){const el=$('toast');el.textContent=msg;el.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('visible'),2900)}
-function read(){try{const raw=JSON.parse(localStorage.getItem(STORE)||'[]');cards=Array.isArray(raw)?raw.filter(validCard):[]}catch{cards=[];notify('Не удалось прочитать карточки')}try{const raw=JSON.parse(localStorage.getItem(CAT_STORE)||'[]');categories=Array.isArray(raw)?raw.filter(validCategory):[]}catch{categories=[]}}
-function persist(){try{localStorage.setItem(STORE,JSON.stringify(cards));localStorage.setItem(CAT_STORE,JSON.stringify(categories));return true}catch{notify('Не удалось сохранить данные');return false}}
+let saving = false;
+let ready = false;
+for (const type of ['click', 'submit', 'change', 'keydown', 'touchend', 'cancel']) {
+  window.addEventListener(type, event => {
+    if (ready && !saving) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, {capture: true, passive: false});
+}
+async function persist(replace = false) {
+  saving = true;
+  try {
+    const edit = $('editorDialog').open ? editingId : null;
+    const saved = await collectionStore.save(cards, categories, replace, edit);
+    cards = saved.cards;
+    categories = saved.categories;
+    if (review) {
+      const ids = new Set(cards.map(card => card.id));
+      if (review.ids.some(id => !ids.has(id))) review = null;
+    }
+    return true;
+  } catch (error) {
+    alert(error.message.startsWith('В другой вкладке') ? error.message :
+      'Сохранение прервано. Прежняя коллекция осталась на устройстве.');
+    return false;
+  } finally {
+    saving = false;
+  }
+}
 function orderedCategories() {
   return categories.filter(c => !c.parentId).flatMap(parent =>
     [parent, ...categories.filter(c => c.parentId === parent.id)]);
@@ -135,7 +162,7 @@ function findDuplicateCards(front, excludeId = null) {
 
 // Сохранение новой или изменённой карточки
 
-function saveCard(front, back) {
+async function saveCard(front, back) {
   const old = structuredClone(cards);
   let newCardId = null;
 
@@ -167,7 +194,7 @@ function saveCard(front, back) {
     newCardId = card.id;
   }
 
-  if (!persist()) {
+  if (!await persist()) {
     cards = old;
     return;
   }
@@ -365,19 +392,19 @@ $('editorForm').addEventListener('submit', e => {
 
   saveCard(front, back);
 });
-$('deleteCardBtn').onclick=()=>{if(!confirm('Удалить эту карточку?'))return;const old=cards;cards=cards.filter(c=>c.id!==editingId);if(!persist()){cards=old;return}$('editorDialog').close();review=null;render();notify('Карточка удалена')};
+$('deleteCardBtn').onclick=async()=>{if(!confirm('Удалить эту карточку?'))return;const old=cards;cards=cards.filter(c=>c.id!==editingId);if(!await persist()){cards=old;return}$('editorDialog').close();review=null;render();notify('Карточка удалена')};
 $('closeEditor').onclick=()=>$('editorDialog').close();
 function openCategories(mode='browse',target=null){categoryMode=mode;categoryTarget=target;$('categoriesTitle').textContent=mode==='browse'?'Выбрать категорию':mode==='edit'?'Категории карточки':'Добавить в категории';$('categoriesHint').textContent=mode==='browse'?'Выбери категорию для просмотра и повторения.':'Можно выбрать сразу несколько категорий.';$('categoryNameInput').value='';renderCategories();$('categoriesDialog').showModal()}
-function renderCategories(){refreshParentOptions();const counts=categoryCounts();const list=$('categoriesList');list.replaceChildren();const items=categoryMode==='browse'?[{id:null,name:'Все карточки'},...orderedCategories()]:orderedCategories();if(!items.length){const p=document.createElement('p');p.className='note';p.textContent='Категорий ещё нет. Создай первую ниже.';list.append(p)}for(const c of items){const row=document.createElement('div');row.className='category-row';if(categoryMode!=='browse'){const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.className='category-check';checkbox.checked=(categoryMode==='edit'?editingCategories:cardCategories(cards.find(x=>x.id===categoryTarget)||{})).includes(c.id);checkbox.setAttribute('aria-label',`Категория ${c.name}`);checkbox.onchange=()=>toggleCategory(c.id,checkbox.checked);row.append(checkbox)}const label=document.createElement('button');label.type='button';label.className='category-label';label.textContent=(c.parentId?'↳ ':'')+c.name;const small=document.createElement('small');small.textContent=c.id?`${counts.get(c.id)||0} карточек`:`${cards.length} карточек`;label.append(small);label.onclick=()=>{if(categoryMode==='browse'){selectedCategory=c.id;review=null;resetOrder();render();$('categoriesDialog').close();if($('listDialog').open)renderList()}else toggleCategory(c.id,!(categoryMode==='edit'?editingCategories:cardCategories(cards.find(x=>x.id===categoryTarget)||{})).includes(c.id))};row.append(label);if(c.id){const remove=document.createElement('button');remove.type='button';remove.className='category-remove';remove.textContent='Удалить';remove.setAttribute('aria-label',`Удалить категорию ${c.name}`);remove.onclick=()=>{if(!confirm(`Удалить категорию «${c.name}»? Сами карточки сохранятся.`))return;const oldCats=structuredClone(categories),oldCards=structuredClone(cards);categories=categories.filter(x=>x.id!==c.id).map(x=>x.parentId===c.id?{...x,parentId:null}:x);cards=cards.map(x=>({...x,categoryIds:cardCategories(x).filter(id=>id!==c.id)}));editingCategories=editingCategories.filter(id=>id!==c.id);if(selectedCategory===c.id){selectedCategory=null;resetOrder()}if(!persist()){categories=oldCats;cards=oldCards;return}renderEditorTags();renderCategories();render();notify('Категория удалена')};row.append(remove)}list.append(row)}}
-function toggleCategory(id,on){if(categoryMode==='edit'){editingCategories=on?unique([...editingCategories,id]):editingCategories.filter(x=>x!==id);renderEditorTags()}else{const c=cards.find(x=>x.id===categoryTarget);if(!c)return;const old=structuredClone(cards);c.categoryIds=on?unique([...cardCategories(c),id]):cardCategories(c).filter(x=>x!==id);if(!persist()){cards=old;return}}renderCategories();render();if($('listDialog').open)renderList()}
-$('createCategoryBtn').onclick=()=>{const parentId=$('categoryParent').value||null;const name=$('categoryNameInput').value.trim();if(!name){notify('Введи название');return}if(categories.some(c=>(c.parentId||null)===parentId&&c.name.toLocaleLowerCase()===name.toLocaleLowerCase())){notify('Такая категория уже есть');return}const c={id:uid(),name,parentId};categories.push(c);if(!persist()){categories.pop();return}$('categoryNameInput').value='';renderCategories();renderSidebar();notify('Категория создана')};
+function renderCategories(){refreshParentOptions();const counts=categoryCounts();const list=$('categoriesList');list.replaceChildren();const items=categoryMode==='browse'?[{id:null,name:'Все карточки'},...orderedCategories()]:orderedCategories();if(!items.length){const p=document.createElement('p');p.className='note';p.textContent='Категорий ещё нет. Создай первую ниже.';list.append(p)}for(const c of items){const row=document.createElement('div');row.className='category-row';if(categoryMode!=='browse'){const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.className='category-check';checkbox.checked=(categoryMode==='edit'?editingCategories:cardCategories(cards.find(x=>x.id===categoryTarget)||{})).includes(c.id);checkbox.setAttribute('aria-label',`Категория ${c.name}`);checkbox.onchange=()=>toggleCategory(c.id,checkbox.checked);row.append(checkbox)}const label=document.createElement('button');label.type='button';label.className='category-label';label.textContent=(c.parentId?'↳ ':'')+c.name;const small=document.createElement('small');small.textContent=c.id?`${counts.get(c.id)||0} карточек`:`${cards.length} карточек`;label.append(small);label.onclick=()=>{if(categoryMode==='browse'){selectedCategory=c.id;review=null;resetOrder();render();$('categoriesDialog').close();if($('listDialog').open)renderList()}else toggleCategory(c.id,!(categoryMode==='edit'?editingCategories:cardCategories(cards.find(x=>x.id===categoryTarget)||{})).includes(c.id))};row.append(label);if(c.id){const remove=document.createElement('button');remove.type='button';remove.className='category-remove';remove.textContent='Удалить';remove.setAttribute('aria-label',`Удалить категорию ${c.name}`);remove.onclick=async()=>{if(!confirm(`Удалить категорию «${c.name}»? Сами карточки сохранятся.`))return;const oldCats=structuredClone(categories),oldCards=structuredClone(cards);categories=categories.filter(x=>x.id!==c.id).map(x=>x.parentId===c.id?{...x,parentId:null}:x);cards=cards.map(x=>({...x,categoryIds:cardCategories(x).filter(id=>id!==c.id)}));if(!await persist()){categories=oldCats;cards=oldCards;return}editingCategories=editingCategories.filter(id=>id!==c.id);if(selectedCategory===c.id){selectedCategory=null;resetOrder()}renderEditorTags();renderCategories();render();notify('Категория удалена')};row.append(remove)}list.append(row)}}
+async function toggleCategory(id,on){if(categoryMode==='edit'){editingCategories=on?unique([...editingCategories,id]):editingCategories.filter(x=>x!==id);renderEditorTags()}else{const c=cards.find(x=>x.id===categoryTarget);if(!c)return;const old=structuredClone(cards);c.categoryIds=on?unique([...cardCategories(c),id]):cardCategories(c).filter(x=>x!==id);if(!await persist()){cards=old;return}}renderCategories();render();if($('listDialog').open)renderList()}
+$('createCategoryBtn').onclick=async()=>{const parentId=$('categoryParent').value||null;const name=$('categoryNameInput').value.trim();if(!name){notify('Введи название');return}if(categories.some(c=>(c.parentId||null)===parentId&&c.name.toLocaleLowerCase()===name.toLocaleLowerCase())){notify('Такая категория уже есть');return}const c={id:uid(),name,parentId};categories.push(c);if(!await persist()){categories.pop();return}$('categoryNameInput').value='';renderCategories();renderSidebar();notify('Категория создана')};
 $('categoryNameInput').addEventListener('keydown',e=>{if(e.key==='Enter'){$('createCategoryBtn').click()}});
 $('desktopCreateCategory').onclick=()=>openCategories('browse');$('collectionBtn').onclick=()=>openCategories('browse');$('categoryCurrentBtn').onclick=()=>{if(currentCard())openCategories('assign',currentCard().id)};$('closeCategories').onclick=()=>$('categoriesDialog').close();
 $('listBtn').onclick=()=>{renderList();$('listDialog').showModal()};$('closeList').onclick=()=>$('listDialog').close();$('searchInput').oninput=renderList;$('listFilterBtn').onclick=()=>openCategories('browse');
 function renderList(){const wrap=$('cardsList');wrap.replaceChildren();const q=$('searchInput').value.trim().toLocaleLowerCase();$('listFilterLabel').textContent=categories.find(c=>c.id===selectedCategory)?.name||'Все категории';const scope=categoryScope(selectedCategory);const filtered=cards.filter(c=>(!selectedCategory||matchesScope(c,scope))&&(!q||(c.front+' '+c.back).toLocaleLowerCase().includes(q)));if(!filtered.length){const p=document.createElement('p');p.className='empty-filter';p.textContent=q?'Ничего не найдено':'В этой категории ещё нет карточек';wrap.append(p);return}filtered.forEach(card=>{const item=document.createElement('div');item.className='list-item';const txt=document.createElement('div');const a=document.createElement('strong'),b=document.createElement('span');a.textContent=card.front;b.textContent=card.back;txt.append(a,b);const names=cardCategories(card).map(id=>categories.find(c=>c.id===id)?.name).filter(Boolean);if(names.length){const tag=document.createElement('span');tag.className='list-category';tag.textContent=names.join(' · ');txt.append(tag)}const open=document.createElement('button');open.textContent='Открыть';open.onclick=()=>{review=null;makeOrder();index=viewIds.indexOf(card.id);$('listDialog').close();render()};const assign=document.createElement('button');assign.textContent='▤';assign.title='Категории';assign.setAttribute('aria-label','Добавить в категории');assign.onclick=()=>openCategories('assign',card.id);const edit=document.createElement('button');edit.textContent='✎';edit.setAttribute('aria-label','Редактировать');edit.onclick=()=>{$('listDialog').close();openEditor(card.id)};item.append(txt,open,assign,edit);wrap.append(item)})}
 $('settingsBtn').onclick=()=>$('settingsDialog').showModal();$('closeSettings').onclick=()=>$('settingsDialog').close();
-$('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify({format:'english-cards',version:4,exportedAt:new Date().toISOString(),cards,categories},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`kartochki-${new Date().toISOString().slice(0,10)}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);notify('Резервная копия готова')};
-$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;if(file.size>5_000_000){notify('Файл слишком большой');return}try{const data=JSON.parse(await file.text());if(data.format!=='english-cards'||![1,2,3,4].includes(data.version)||!Array.isArray(data.cards)||data.cards.length>10000||!data.cards.every(validCard)||new Set(data.cards.map(c=>c.id)).size!==data.cards.length)throw Error('Некорректная копия');const cats=data.version>=3?data.categories:[];if(!Array.isArray(cats)||cats.length>3000||!cats.every(validCategory)||!cats.every(c=>c.parentId==null||cats.some(p=>p.id===c.parentId&&!p.parentId))||new Set(cats.map(c=>c.id)).size!==cats.length)throw Error('Неверные категории');if(!confirm(`Восстановить ${data.cards.length} карточек и ${cats.length} категорий? Текущие данные будут заменены.`))return;const oldCards=cards,oldCats=categories;categories=cats;cards=data.cards.map(c=>({...c,categoryIds:Array.isArray(c.categoryIds)?unique(c.categoryIds.filter(id=>categories.some(x=>x.id===id))):[]}));if(!persist()){cards=oldCards;categories=oldCats;return}selectedCategory=null;review=null;resetOrder();render();$('settingsDialog').close();notify('Резервная копия восстановлена')}catch{notify('Не удалось прочитать файл копии')}};
+$('exportBtn').onclick=async()=>{let snapshot;try{snapshot=await collectionStore.latest()}catch{notify('Не удалось прочитать сохранённую коллекцию');return}const blob=new Blob([JSON.stringify({format:'english-cards',version:4,exportedAt:new Date().toISOString(),cards:snapshot.cards,categories:snapshot.categories},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`kartochki-${new Date().toISOString().slice(0,10)}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);notify('Резервная копия готова')};
+$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;if(file.size>5_000_000){notify('Файл слишком большой');return}try{const data=JSON.parse(await file.text());if(data.format!=='english-cards'||![1,2,3,4].includes(data.version)||!Array.isArray(data.cards)||data.cards.length>10000||!data.cards.every(validCard)||new Set(data.cards.map(c=>c.id)).size!==data.cards.length)throw Error('Некорректная копия');const cats=data.version>=3?data.categories:[];if(!Array.isArray(cats)||cats.length>3000||!cats.every(validCategory)||!cats.every(c=>c.parentId==null||cats.some(p=>p.id===c.parentId&&!p.parentId))||new Set(cats.map(c=>c.id)).size!==cats.length)throw Error('Неверные категории');if(!confirm(`Восстановить ${data.cards.length} карточек и ${cats.length} категорий? Текущие данные будут заменены.`))return;const oldCards=cards,oldCats=categories;categories=cats;cards=data.cards.map(c=>({...c,categoryIds:Array.isArray(c.categoryIds)?unique(c.categoryIds.filter(id=>categories.some(x=>x.id===id))):[]}));if(!await persist(true)){cards=oldCards;categories=oldCats;return}selectedCategory=null;review=null;resetOrder();render();$('settingsDialog').close();notify('Резервная копия восстановлена')}catch{notify('Не удалось прочитать файл копии')}};
 for(const dlg of document.querySelectorAll('dialog'))dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
 function chooseStartingCard() {
   makeOrder();
@@ -406,9 +433,20 @@ function chooseStartingCard() {
   }
 }
 
-read();
-chooseStartingCard();
-render();if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+async function startApp() {
+  try {
+    const data = await collectionStore.start();
+    cards = data.cards;
+    categories = data.categories;
+    chooseStartingCard();
+    render();
+    ready = true;
+  } catch {
+    alert('Не удалось открыть словарь. Закрой и снова открой приложение. Данные на устройстве сохранены.');
+  }
+}
+startApp();
+if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 
 // Индикатор фокуса виден при навигации с клавиатуры, но не при касаниях.
 window.addEventListener('keydown', event => {

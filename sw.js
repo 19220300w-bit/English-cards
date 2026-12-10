@@ -1,10 +1,11 @@
-const CACHE = 'english-cards-static-v3-4-1';
+const CACHE = 'english-cards-static-v3-5-0';
 
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
+  './storage.js',
   './manifest.webmanifest',
   './icons/logo.svg',
   './icons/icon-192.png',
