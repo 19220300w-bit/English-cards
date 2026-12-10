@@ -69,7 +69,13 @@ $('reverseBtn').onclick=()=>{reversed=!reversed;render();notify(reversed?'Сна
 $('reviewBtn').onclick=()=>{if(review){review=null;render();return}if(!viewIds.length)return;review={ids:[...viewIds],at:0,known:0,missed:[],finished:false};render();notify('Переверни карточку и выбери ответ')};
 function answer(known){if(!review||review.finished)return;if(known)review.known++;else review.missed.push(review.ids[review.at]);review.at++;if(review.at>=review.ids.length)review.finished=true;render()}
 $('knowBtn').onclick=()=>answer(true);$('dontKnowBtn').onclick=()=>answer(false);
-function openEditor(id=null){editingId=id;const c=cards.find(x=>x.id===id);editingCategories=c?[...cardCategories(c)]:[];$('editorTitle').textContent=c?'Редактирование':'Новая карточка';$('frontInput').value=c?.front||'';$('backInput').value=c?.back||'';$('deleteCardBtn').classList.toggle('hidden',!c);renderEditorTags();$('editorDialog').showModal()}
+let wasEditingFlippedCard = false;
+
+function openEditor(id=null){
+  wasEditingFlippedCard = id != null
+    && currentCard()?.id === id
+    && $('flashcard').classList.contains('flipped');
+  editingId=id;const c=cards.find(x=>x.id===id);editingCategories=c?[...cardCategories(c)]:[];$('editorTitle').textContent=c?'Редактирование':'Новая карточка';$('frontInput').value=c?.front||'';$('backInput').value=c?.back||'';$('deleteCardBtn').classList.toggle('hidden',!c);renderEditorTags();$('editorDialog').showModal()}
 function renderEditorTags(){$('editorCategoryTags').textContent=editingCategories.map(id=>categories.find(x=>x.id===id)?.name).filter(Boolean).join(' · ')||'Без категорий'}
 $('addBtn').onclick=()=>openEditor();$('editCurrentBtn').onclick=()=>{if(currentCard())openEditor(currentCard().id)};
 $('editorCategoryBtn').onclick=()=>openCategories('edit');
@@ -140,16 +146,20 @@ function saveCard(front, back) {
     return;
   }
 
-  $('editorDialog').close();
-  review = null;
-
-  makeOrder();
+    $('editorDialog').close();
 
   if (newCardId) {
+    review = null;
+    makeOrder();
     index = viewIds.indexOf(newCardId);
   }
 
   render();
+
+  if (wasEditingFlippedCard && currentCard()?.id === editingId) {
+    $('flashcard').classList.add('flipped');
+  }
+
   notify('Карточка сохранена');
 }
 
@@ -343,7 +353,36 @@ $('settingsBtn').onclick=()=>$('settingsDialog').showModal();$('closeSettings').
 $('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify({format:'english-cards',version:3,exportedAt:new Date().toISOString(),cards,categories},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`kartochki-${new Date().toISOString().slice(0,10)}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);notify('Резервная копия готова')};
 $('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;if(file.size>5_000_000){notify('Файл слишком большой');return}try{const data=JSON.parse(await file.text());if(data.format!=='english-cards'||![1,2,3].includes(data.version)||!Array.isArray(data.cards)||data.cards.length>10000||!data.cards.every(validCard)||new Set(data.cards.map(c=>c.id)).size!==data.cards.length)throw Error('Некорректная копия');const cats=data.version===3?data.categories:[];if(!Array.isArray(cats)||cats.length>3000||!cats.every(validCategory)||new Set(cats.map(c=>c.id)).size!==cats.length)throw Error('Неверные категории');if(!confirm(`Восстановить ${data.cards.length} карточек и ${cats.length} категорий? Текущие данные будут заменены.`))return;const oldCards=cards,oldCats=categories;categories=cats;cards=data.cards.map(c=>({...c,categoryIds:Array.isArray(c.categoryIds)?unique(c.categoryIds.filter(id=>categories.some(x=>x.id===id))):[]}));if(!persist()){cards=oldCards;categories=oldCats;return}selectedCategory=null;review=null;resetOrder();render();$('settingsDialog').close();notify('Резервная копия восстановлена')}catch{notify('Не удалось прочитать файл копии')}};
 for(const dlg of document.querySelectorAll('dialog'))dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
-read();render();if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+function chooseStartingCard() {
+  makeOrder();
+  if (!viewIds.length) return;
+
+  const storageKey = STORE + ':last-start-card';
+  let previousId = null;
+
+  try {
+    previousId = localStorage.getItem(storageKey);
+  } catch {
+    // Случайный старт работает и без доступа к истории.
+  }
+
+  const candidates = viewIds.length > 1
+    ? viewIds.filter(id => id !== previousId)
+    : viewIds;
+
+  const nextId = candidates[Math.floor(Math.random() * candidates.length)];
+  index = viewIds.indexOf(nextId);
+
+  try {
+    localStorage.setItem(storageKey, nextId);
+  } catch {
+    // В этом случае при следующем запуске возможен повтор.
+  }
+}
+
+read();
+chooseStartingCard();
+render();if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 
 // Индикатор фокуса виден при навигации с клавиатуры, но не при касаниях.
 window.addEventListener('keydown', event => {
