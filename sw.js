@@ -1,4 +1,4 @@
-const CACHE = 'english-cards-static-v3-3-2';
+const CACHE = 'english-cards-static-v3-4-0';
 
 const ASSETS = [
   './',

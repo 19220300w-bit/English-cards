@@ -211,3 +211,5 @@ html.keyboard-navigation dialog:focus-visible {
   outline: 2px solid #947b65;
   outline-offset: -4px;
 }
+
+#categoryParent { display: block; width: 100%; margin: 6px 0 10px; padding: 10px; border: 1px solid #dccfc2; border-radius: 12px; background: #fff; color: inherit; font: inherit; }
